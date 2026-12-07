@@ -50,7 +50,6 @@ STATUS = ('=ARRAYFORMULA(IF(A2:A="",,IF(TRIM(L2:L)<>"","Settled",IF(C2:C="","No 
 OPEN_HEADER = ["Kickoff (PHT)", "Sport", "League", "Event", "Market", "Min odds", "Status", "ID"]
 OPEN = (f'=IFERROR(SORT(FILTER({{{P}C2:C,{P}E2:E,{P}G2:G,{P}H2:H,{P}I2:I,{P}J2:J,{P}D2:D,{P}A2:A}},'
         f'({P}D2:D="Upcoming")+({P}D2:D="In play")+({P}D2:D="No kickoff")),1,TRUE,4,TRUE),"No open picks")')
-EXTRA_SPORT = {"Thai League 1": "Football", "U23 Liga Next Gen": "Football"}  # seed leagues missing from Vocab
 EPOCH = datetime(1899, 12, 30)
 DT_FORMAT = {"numberFormat": {"type": "DATE_TIME", "pattern": "yyyy-mm-dd hh:mm"}}
 STATUS_COLOURS = {  # same as Sheet1
@@ -68,7 +67,7 @@ def sport_of(country, league, v, sheet1_sport):
     if country in v["tennis_tours"]:
         return "Tennis"
     league = v["league_aliases"].get(league, league)
-    return v["league_sport"].get(league) or sheet1_sport.get(league) or EXTRA_SPORT.get(league, "")
+    return v["league_sport"].get(league) or sheet1_sport.get(league, "")
 
 
 def seed_rows(sel, v, sheet1_sport):
