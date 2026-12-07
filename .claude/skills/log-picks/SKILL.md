@@ -47,7 +47,31 @@ PYTHONIOENCODING=utf-8 ../.venv/Scripts/python picks2.py log <tsv> --received ".
 ```
 Report the IDs and sheet rows written.
 
+## 5. Kickoffs and results (in a session with Paolo: "fill picks", "results?", "kickoffs?")
+The cloud clerk can't reach Flashscore, so this runs in a desktop session with the built-in browser.
+```
+PYTHONIOENCODING=utf-8 ../.venv/Scripts/python picks2.py todo --json data/_fs_picks2.json
+```
+Lists each event needing a kickoff or a result and adds it to the lookup file `{event: [kickoff, status, score]}`.
+- Flashscore (built-in browser, read-only): `flashscore.com/` (today), `/yesterday/`, `/tomorrow/`, or the day arrows; basketball
+  `/basketball/`, tennis `/tennis/`. Collapsed leagues: click the league's "display matches" button. Each row is
+  `[id^="g_1_"]` with home/away participant, stage and `event__score` elements; a match page (`/match/<id>/`) shows
+  `.duelParticipant__startTime` ("dd.mm.yyyy hh:mm", PHT on this laptop), `.detailScore__wrapper` and the status.
+- Fill the lookup: kickoff `"dd.mm.yyyy hh:mm"`, status as Flashscore shows it upper-case (`FINISHED`, `POSTPONED`,
+  `AFTER EXTRA TIME`, ...; `""` = not started), score `"h-a"`. Names differ (Atl. Madrid B = Atlético Madrileño): match
+  by teams + league + date; two candidates or a doubtful name → ask Paolo, never pick one.
+```
+PYTHONIOENCODING=utf-8 ../.venv/Scripts/python picks2.py fill data/_fs_picks2.json            # dry run
+PYTHONIOENCODING=utf-8 ../.venv/Scripts/python picks2.py fill data/_fs_picks2.json --apply    # clean -> straight away
+```
+- Only blank cells are written. SET = written. CHECK (sheet differs from lookup) = ask, then `--overwrite`.
+  ASK (extra time, postponed, cancelled: settle on the 90-minute score / postponed = ask) and BY HAND (cards, corners,
+  1st-half, tennis games/sets markets) = Paolo's answer, then:
+```
+PYTHONIOENCODING=utf-8 ../.venv/Scripts/python picks2.py result P-0002=Won P-0003="Half lost"           # dry run, then --apply
+```
+
 ## Notes
 - Dedup = Event + Market, accents / case / spaces ignored (not kickoff). The same market at a different line is a new pick.
-- Kickoffs, scores and results on Picks 2.0 are filled in sessions with Paolo (Flashscore in the built-in browser) — not by the cloud clerk, which can't reach Flashscore. Status (column D) is a formula: never write it.
+- Kickoffs, scores and results on Picks 2.0 are filled in sessions with Paolo (step 5) — not by the cloud clerk. Status (column D) is a formula: never write it.
 - Never invent a kickoff, score or result.

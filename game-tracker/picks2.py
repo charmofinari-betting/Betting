@@ -9,6 +9,18 @@ Usage:
       Received = when the screenshot was taken (inbox pull's "taken" time); column 7 overrides --received.
       Dedup = Event + Market (accents/case/spaces ignored). Ladders "UNDER (2.5, 3*)" -> one row per line.
       Any PROBLEM blocks --apply. CHECK = ask Paolo first (Write rule).
+  python picks2.py todo [--json PATH]
+      events that need a kickoff or a result (unique, soonest first). --json writes/extends a lookup file
+      {event: ["", "", ""]} to fill from Flashscore.
+  python picks2.py fill <lookup.json> [--apply] [--overwrite]
+      lookup.json = {event exactly as in Picks 2.0: [kickoff "dd.mm.yyyy hh:mm" or "YYYY-MM-DD HH:MM" PHT,
+      Flashscore status ("" upcoming / FINISHED / POSTPONED / CANCELLED / AFTER EXTRA TIME / ...), score "h-a"]}.
+      Writes blank Kickoff / Score cells, and Result where the market settles from the full-time score
+      (OVER/UNDER, HOME/AWAY lines incl. quarters, ML = 1X2, BTTS; football and basketball; tennis ML from sets).
+      Everything else prints BY HAND; a value that differs from the sheet prints CHECK and is not written
+      (--overwrite writes it); any status other than FINISHED prints ASK (extra time, postponed: 90-min rule).
+  python picks2.py result P-0001=Won P-0002="Half lost" ... [--apply]
+      results Paolo gives by hand (cards, corners, tennis games...). One of: Won, Lost, Half won, Half lost, Push, Void.
 
 Dry run by default. Both tabs live in the SportsBetting sheet (log_picks.SHEETS["live"]).
 
@@ -17,8 +29,11 @@ Picks 2.0 (header row 1, data from row 2):
   I Market  J Min odds  K Score  L Result  M Batch  N Note
 """
 import difflib
+import json
+import re
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import log_picks
 import vocab
@@ -243,11 +258,223 @@ def arg(argv, flag):
     return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else ""
 
 
+# ---- kickoffs and results ------------------------------------------------------------------------
+RESULTS = ("Won", "Lost", "Half won", "Half lost", "Push", "Void")
+LINE = re.compile(r"^(HOME|AWAY|OVER|UNDER) ([-+]?\d+(?:[.,]\d+)?)$")
+
+
+def settle_half(side, line, h, a):
+    """One half-unit line: +1 win, 0 push, -1 loss."""
+    if side in ("OVER", "UNDER"):
+        d = (h + a) - line if side == "OVER" else line - (h + a)
+    elif side == "HOME":
+        d = h + line - a
+    else:
+        d = a + line - h
+    return (d > 0) - (d < 0)
+
+
+def result_for(market, score, sport="Football"):
+    """Result from the full-time score, or "" when it must be settled by hand."""
+    mk = market.strip().rstrip("*").strip().upper()
+    sc = re.match(r"^\s*(\d+)\s*-\s*(\d+)\s*$", score or "")
+    if not sc:
+        return ""
+    h, a = int(sc[1]), int(sc[2])
+    if mk in ("ML HOME", "ML AWAY"):
+        win = h > a if mk == "ML HOME" else a > h
+        return "Won" if win else "Lost"
+    if sport == "Tennis":  # score is sets: only the match winner settles from it
+        return ""
+    if mk in ("BTTS YES", "BTTS NO"):
+        return "Won" if (h > 0 and a > 0) == (mk == "BTTS YES") else "Lost"
+    m = LINE.match(mk)
+    if not m:
+        return ""
+    side, line = m[1], float(m[2].replace(",", "."))
+    if (line * 4) % 2 == 1:  # quarter line: two half stakes
+        r = settle_half(side, line - 0.25, h, a) + settle_half(side, line + 0.25, h, a)
+        return {2: "Won", 1: "Half won", 0: "Push", -1: "Half lost", -2: "Lost"}[r]
+    return {1: "Won", 0: "Push", -1: "Lost"}[settle_half(side, line, h, a)]
+
+
+def kick_text(s):
+    """'dd.mm.yyyy hh:mm' or 'YYYY-MM-DD HH:MM' -> 'YYYY-MM-DD HH:MM' ('' stays '')."""
+    s = (s or "").strip()
+    if not s:
+        return ""
+    for f in ("%d.%m.%Y %H:%M", "%Y-%m-%d %H:%M"):
+        try:
+            return datetime.strptime(s, f).strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            pass
+    raise ValueError(f"kickoff {s!r} not 'dd.mm.yyyy hh:mm' or 'YYYY-MM-DD HH:MM'")
+
+
+def same_kick(a, b):
+    """Sheet text (may be '2026-12-07 9:00') vs normalised text."""
+    try:
+        return datetime.strptime(a.strip(), "%Y-%m-%d %H:%M") == datetime.strptime(b, "%Y-%m-%d %H:%M")
+    except ValueError:
+        return False
+
+
+def fill_plan(rows, lookup, overwrite=False):
+    """rows: Picks 2.0 data rows (from row 2). lookup: {event: [kickoff, status, score]}. Pure.
+    Returns (cell writes [(a1, value)], lines [(tag, text)]). Tags: SET, BY HAND, CHECK, ASK, MISSING."""
+    writes, lines = [], []
+    by_event = {log_picks.norm(e): (e, v) for e, v in lookup.items()}
+    used = set()
+    for i, r in enumerate(rows, start=2):
+        r = (r + [""] * 14)[:14]
+        rid, kick, sport, event, market, score, result = r[0], r[2], r[4], r[7], r[8], r[10], r[11]
+        if not rid.startswith("P-"):
+            continue
+        hit = by_event.get(log_picks.norm(event))
+        if not hit:
+            continue
+        used.add(hit[0])
+        k, st, sc = (list(hit[1]) + ["", "", ""])[:3]
+        try:
+            k = kick_text(k)
+        except ValueError as e:
+            lines.append(("CHECK", f"{rid} {event}: {e}"))
+            continue
+        st, sc = (st or "").strip().upper(), (sc or "").strip()
+        if k:
+            if not kick.strip():
+                writes.append((f"C{i}", serial(k)))
+                lines.append(("SET", f"{rid} kickoff {k}  {event}"))
+            elif not same_kick(kick, k):
+                if overwrite:
+                    writes.append((f"C{i}", serial(k)))
+                    lines.append(("SET", f"{rid} kickoff {kick} -> {k} (overwrite)  {event}"))
+                else:
+                    lines.append(("CHECK", f"{rid} kickoff on sheet {kick} but lookup says {k}: {event}"))
+        if st in ("", "SCHEDULED", "UPCOMING"):
+            continue
+        if st != "FINISHED":
+            if not result.strip():
+                lines.append(("ASK", f"{rid} {event} {market}: Flashscore says {st} {sc}".rstrip()))
+            continue
+        if not sc:
+            continue
+        if not score.strip():
+            writes.append((f"K{i}", sc))
+        elif score.strip().replace(" ", "") != sc.replace(" ", ""):
+            if overwrite:
+                writes.append((f"K{i}", sc))
+            else:
+                lines.append(("CHECK", f"{rid} score on sheet {score} but lookup says {sc}: {event}"))
+                continue
+        if result.strip() and not overwrite:
+            continue
+        res = result_for(market, sc, sport)
+        if res:
+            if res != result.strip():
+                writes.append((f"L{i}", res))
+                lines.append(("SET", f"{rid} {event} {market} {sc} -> {res}"))
+        else:
+            lines.append(("BY HAND", f"{rid} {event} {market} (score {sc})"))
+    for e in lookup:
+        if e not in used:
+            lines.append(("MISSING", f"lookup event not in Picks 2.0: {e}"))
+    return writes, lines
+
+
+def todo_events(rows):
+    """[(kickoff text, event, league, what)] for events that need a kickoff or a result, soonest first."""
+    out = {}
+    for r in rows:
+        r = (r + [""] * 14)[:14]
+        if not r[0].startswith("P-") or r[11].strip():
+            continue
+        need = "kickoff" if not r[2].strip() else ("result" if r[3] == "Needs result" else "")
+        if need:
+            prev = out.get(r[7])
+            out[r[7]] = (r[2], r[7], f"{r[5]} / {r[6]}", need if not prev or prev[3] == need else "kickoff+result")
+    return sorted(out.values(), key=lambda t: (t[0] == "", t[0], t[1]))
+
+
+def picks_sheet(apply):
+    book = client(READWRITE if apply else READONLY).open_by_key(log_picks.SHEETS["live"])
+    return book.worksheet(PICKS_TAB)
+
+
+def todo(argv):
+    rows = picks_sheet(False).get_all_values()[1:]
+    ev = todo_events(rows)
+    for k, e, lg, need in ev:
+        print(f"  {k or 'no kickoff':16s}  {need:14s} {e}  ({lg})")
+    print(f"{len(ev)} events need something")
+    path = arg(argv, "--json")
+    if path:
+        p = Path(path)
+        cur = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        for k, e, _, _ in ev:
+            cur.setdefault(e, [k, "", ""])
+        p.write_text(json.dumps(cur, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"lookup file {p}: {len(cur)} events")
+
+
+def write_cells(ws, writes):
+    ws.batch_update([{"range": a1, "values": [[v]]} for a1, v in writes], value_input_option="RAW")
+
+
+def fill(argv):
+    path, apply = argv[0], "--apply" in argv
+    lookup = json.loads(Path(path).read_text(encoding="utf-8"))
+    ws = picks_sheet(apply)
+    writes, lines = fill_plan(ws.get_all_values()[1:], lookup, "--overwrite" in argv)
+    print(f"[{PICKS_TAB}] {'APPLY' if apply else 'dry run'}: {len(writes)} cells to write")
+    for tag in ("SET", "BY HAND", "ASK", "CHECK", "MISSING"):
+        for t, text in lines:
+            if t == tag:
+                print(f"  {tag:8s} {text}")
+    if apply and writes:
+        write_cells(ws, writes)
+        print(f"written {len(writes)} cells")
+
+
+def set_results(argv):
+    apply = "--apply" in argv
+    want = {}
+    for a in argv:
+        if "=" in a:
+            rid, res = a.split("=", 1)
+            res = res.strip().strip('"')
+            match = [x for x in RESULTS if x.lower() == res.lower()]
+            if not match:
+                raise SystemExit(f"PROBLEM {rid}: result {res!r} not one of {', '.join(RESULTS)}")
+            want[rid.strip().upper()] = match[0]
+    ws = picks_sheet(apply)
+    rows = ws.get_all_values()[1:]
+    writes = []
+    for i, r in enumerate(rows, start=2):
+        if r and r[0] in want:
+            old = (r + [""] * 14)[11]
+            print(f"  {r[0]} {r[7]} {r[8]}: {old or '-'} -> {want[r[0]]}" + ("  (CHECK: replaces a result)" if old else ""))
+            writes.append((f"L{i}", want.pop(r[0])))
+    for rid in want:
+        print(f"  PROBLEM {rid} not found")
+    if apply and writes and not want:
+        write_cells(ws, writes)
+        print(f"written {len(writes)} results")
+    elif not apply:
+        print("dry run only; add --apply to write")
+
+
 def main(argv):
     if argv[:1] == ["setup"]:
         setup("--apply" in argv)
     elif argv[:1] == ["log"] and len(argv) > 1:
         log(argv[1:])
+    elif argv[:1] == ["todo"]:
+        todo(argv[1:])
+    elif argv[:1] == ["fill"] and len(argv) > 1:
+        fill(argv[1:])
+    elif argv[:1] == ["result"] and len(argv) > 1:
+        set_results(argv[1:])
     else:
         raise SystemExit(__doc__)
 

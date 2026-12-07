@@ -59,5 +59,68 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(len(checks), 1)
 
 
+def row(rid, kick, sport, event, market, score="", result="", status=""):
+    return [rid, "", kick, status, sport, "X", "L", event, market, "1.9", score, result, "b", ""]
+
+
+class ResultForTest(unittest.TestCase):
+    def test_lines_quarters_ml_btts(self):
+        f = picks2.result_for
+        self.assertEqual(f("OVER 2.5", "2-1"), "Won")
+        self.assertEqual(f("UNDER 2.75", "2-1"), "Half lost")
+        self.assertEqual(f("UNDER 3*", "2-1"), "Push")
+        self.assertEqual(f("HOME -0.25", "1-1"), "Half lost")
+        self.assertEqual(f("AWAY 0.0", "1-1"), "Push")
+        self.assertEqual(f("ML HOME", "1-1"), "Lost")  # 1X2: draw loses
+        self.assertEqual(f("BTTS YES", "1-0"), "Lost")
+
+    def test_by_hand_markets_and_tennis(self):
+        self.assertEqual(picks2.result_for("CARDS OVER 4.5", "1-1"), "")
+        self.assertEqual(picks2.result_for("CORNERS HOME -1.5", "2-0"), "")
+        self.assertEqual(picks2.result_for("OVER 22.5", "2-0", "Tennis"), "")
+        self.assertEqual(picks2.result_for("ML AWAY", "0-2", "Tennis"), "Won")
+
+
+class FillTest(unittest.TestCase):
+    ROWS = [row("P-0001", "", "Football", "Sevilla vs Getafe", "UNDER 2.5"),
+            row("P-0002", "", "Football", "Sevilla vs Getafe", "CARDS OVER 4.5"),
+            row("P-0003", "2026-12-08 19:00", "Football", "Lazio vs Roma", "HOME 0.5"),
+            row("P-0004", "2026-12-07 9:00", "Football", "Cup A vs Cup B", "OVER 2.5")]
+
+    def test_kickoff_score_result_and_by_hand(self):
+        w, lines = picks2.fill_plan(self.ROWS, {"sevilla vs getafe": ["07.12.2026 21:00", "FINISHED", "1-0"]})
+        d = dict(w)
+        self.assertAlmostEqual(d["C2"], picks2.serial("2026-12-07 21:00"))
+        self.assertEqual((d["K2"], d["L2"], d["K3"]), ("1-0", "Won", "1-0"))
+        self.assertNotIn("L3", d)
+        self.assertIn("BY HAND", [t for t, _ in lines])
+
+    def test_different_kickoff_is_check_not_written(self):
+        w, lines = picks2.fill_plan(self.ROWS, {"Lazio vs Roma": ["2026-12-08 20:00", "", ""]})
+        self.assertEqual(w, [])
+        self.assertEqual(lines[0][0], "CHECK")
+        w, _ = picks2.fill_plan(self.ROWS, {"Lazio vs Roma": ["2026-12-08 20:00", "", ""]}, overwrite=True)
+        self.assertEqual([a for a, _ in w], ["C4"])
+
+    def test_same_kickoff_unpadded_hour_is_no_change(self):
+        w, lines = picks2.fill_plan(self.ROWS, {"Cup A vs Cup B": ["07.12.2026 09:00", "", ""]})
+        self.assertEqual((w, lines), ([], []))
+
+    def test_extra_time_or_postponed_is_ask(self):
+        w, lines = picks2.fill_plan(self.ROWS, {"Cup A vs Cup B": ["07.12.2026 09:00", "AFTER EXTRA TIME", "3-2"]})
+        self.assertEqual(w, [])
+        self.assertEqual([t for t, _ in lines], ["ASK"])
+
+    def test_unknown_lookup_event_is_missing(self):
+        _, lines = picks2.fill_plan(self.ROWS, {"Nobody vs Noone": ["", "", ""]})
+        self.assertEqual(lines[0][0], "MISSING")
+
+    def test_todo_lists_unique_events(self):
+        rows = self.ROWS + [row("P-0005", "2026-12-06 10:00", "Football", "Old vs Game", "OVER 2.5", "", "", "Needs result"),
+                            row("P-0006", "2026-12-06 10:00", "Football", "Done vs Game", "OVER 2.5", "1-0", "Lost", "Settled")]
+        ev = picks2.todo_events(rows)
+        self.assertEqual([e for _, e, _, _ in ev], ["Old vs Game", "Sevilla vs Getafe"])
+
+
 if __name__ == "__main__":
     unittest.main()
