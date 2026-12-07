@@ -22,13 +22,13 @@ PYTHONIOENCODING=utf-8 ../.venv/Scripts/python inbox.py pull
 PYTHONIOENCODING=utf-8 ../.venv/Scripts/python clerk.py waiting
 ```
 Downloads every file still in Tips/Slips to `game-tracker/out/inbox/` (git-ignored) and prints its Drive id.
-Read-only on Drive. Empty inbox → say so in one line, unlock and stop.
+Read-only on Drive. Tips and Balances lines end with `taken <time> (<how known>)`. Empty inbox → say so in one line, unlock and stop.
 `clerk.py waiting` lists files already asked about in an earlier run (Clerk tab). **Clerk mode: skip them.**
 With Paolo present (laptop/phone): include them, he can answer now; `clerk.py clear <ids>` once logged.
 
 ## 2. Read and route
 Open each downloaded image with Read.
-- **Tips/** → tips table → follow the `log-picks` skill (TSV in the scratchpad, dry run).
+- **Tips/** → tip screenshots (Calvin's WhatsApp tips) → follow the `log-picks` skill: TSV in the scratchpad, `picks2.py log` dry run into **Picks 2.0**, with `--received` = that file's "taken" time from the pull (one TSV per screenshot, or per group taken within a few minutes) and `--batch "Tips <dd Mon HH:MM>"`. No kickoff column unless the screenshot shows it. Sheet1 is retired.
 - **Slips/** → bet slip → follow the `log-bets` skill (JSON in the scratchpad, dry run).
 - **Balances/** (or a balance screenshot in a holder's `Slips/<Holder>/`) → the app's **one balance figure** for one account → `balances.py check` dry run (below). Account = the app shown (+ the holder if it came from their folder), exactly as in Accounts. Checked at = time visible on the screenshot, else the pull's "taken ..." time (`inbox.capture_time`: phone file name, then photo metadata, then upload time; say which when it's upload time, it can be hours late). A split balance (cash / bonus / pending) or an unclear account: leave it and ask.
 - **Order (two rounds when a batch has both):** round 1 = tips + slips dry run → apply (straight away if clean, else on his yes). Round 2 = balance checks dry run (now the expected balance includes this batch's slips) → apply the same way. A balance dry run made before the slips are applied shows a wrong gap: never apply one.

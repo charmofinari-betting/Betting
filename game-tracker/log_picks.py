@@ -142,6 +142,9 @@ def read_tsv(path):
 
 
 def main():
+    if "--sheet1" not in sys.argv:  # Sheet1 retired 7 Dec 2026
+        sys.exit("Sheet1 is retired (7 Dec 2026): log new tips with `picks2.py log <tsv>` into Picks 2.0. "
+                 "Add --sheet1 only to touch the old log on purpose.")
     path = sys.argv[1]
     apply = "--apply" in sys.argv
     key = SHEETS["staging" if "--staging" in sys.argv else "live"]

@@ -156,7 +156,7 @@ def show(files):
     for f in files:
         print(f"{f['folder']:<12} {f['createdTime'][:16].replace('T', ' ')} UTC  {f['id']}  {f['name']}"
               + ("" if f["placed_by"] == "Paolo" else f"  (placed by {f['placed_by']})")
-              + (f"  taken {' ('.join(capture_time(f))})" if f["folder"] == "Balances" else ""))
+              + (f"  taken {' ('.join(capture_time(f))})" if f["folder"] in ("Balances", "Tips") else ""))
 
 
 def main(argv):

@@ -1,62 +1,53 @@
 ---
 name: log-picks
-description: Log Paolo's tipster picks from screenshots into the SportsBetting sheet (Sheet1), the same way every time. Use when Paolo sends screenshots of the tips table (Country / League / Event / Market / Sent Odds) and asks to log, add or update the picks, or types /log-picks.
+description: Log the JV tips (Calvin's WhatsApp tip screenshots, Country / League / Event / Market / Odds) into the "Picks 2.0" tab of the SportsBetting sheet, the same way every time. Use when Paolo sends tip screenshots and asks to log, add or update the picks, when check-inbox finds files in Tips/, or when he types /log-picks.
 ---
 
 # log-picks
 
-Turns screenshots of the tips table into Sheet1 rows through `game-tracker/log_picks.py`,
-which does the checking, de-duplication, IDs and writing. You transcribe; the script decides.
-Never write picks into the sheet any other way.
+Turns tip screenshots into **Picks 2.0** rows through `game-tracker/picks2.py log`, which does the checking,
+de-duplication, IDs (P-0001…) and writing. You transcribe; the script decides. Never write picks any other way.
+Sheet1 is **retired** (7 Dec 2026): `log_picks.py` refuses to run without `--sheet1`; don't use it for new tips.
+`Open picks 2.0` is a view of Picks 2.0 and updates itself: never write to it.
 
 ## 1. Transcribe
-For each screenshot, write one line per pick into a TSV file in the session scratchpad
-(not the project folder), tab-separated, in the table's own column order:
+For each screenshot, one line per pick into a TSV in the session scratchpad (not the project folder), tab-separated:
 
 ```
-Country<TAB>League<TAB>Event<TAB>Market<TAB>Sent Odds
+Country<TAB>League<TAB>Event<TAB>Market<TAB>Odds[<TAB>Kickoff<TAB>Received]
 ```
 
-- Copy text **exactly as shown**: accents (Rzeszów, Gdańsk, București), capitals, "/" in doubles names. Don't fix or translate names; aliases do that.
-- Skip the summary row at the top of the table (the one with only an odds number) and any repeated header rows.
-- Screenshots often overlap: transcribe everything; the script drops repeats.
-- If a cell is cut off or unreadable, don't guess: list it and ask Paolo.
-- Tennis kickoffs: if Paolo gives them, add a 6th column `YYYY-MM-DD HH:MM` (PHT).
-- Re-read your TSV against the screenshot once before running, line by line (odds especially).
+- Copy text **exactly as shown**: accents (Rzeszów, Gdańsk, București), capitals, "/" in doubles names. Don't fix or translate names.
+- Market exactly as sent (`UNDER 2.75`, `HOME -0.5`, `CARDS OVER 4.5`, `ML AWAY`, `BTTS YES`). A ladder `UNDER (2.5, 3*)` with odds `2.45 / 1.95` stays on one line; the script splits it.
+- Skip summary rows (only an odds number) and repeated headers. Screenshots overlap: transcribe everything, the script drops repeats.
+- A cell cut off or unreadable: don't guess, list it and ask Paolo.
+- **Kickoff** (optional, `YYYY-MM-DD HH:MM` PHT): only if the screenshot shows it or Paolo gives it. Otherwise leave it out — the row shows "No kickoff" until it is filled in.
+- **Received** (optional per line): when that screenshot was taken. Usually one time for the whole batch: pass `--received` instead (below).
+- Re-read the TSV against the screenshot once, line by line (odds especially).
 
 ## 2. Dry run
 ```
 cd game-tracker   # from the repo root (laptop or cloud)
-PYTHONIOENCODING=utf-8 ../.venv/Scripts/python log_picks.py <tsv>
+PYTHONIOENCODING=utf-8 ../.venv/Scripts/python picks2.py log <tsv> --received "YYYY-MM-DD HH:MM" --batch "<short name>"
 ```
-Show Paolo: how many are new / already logged / problems, the new rows as a short table
-(match, selection, odds, kickoff), and every PROBLEM and CHECK line.
+- `--received`: the inbox pull's "taken" time for that screenshot (convert `8 Dec 2026 10:15` → `2026-12-08 10:15`); screenshots sent in chat: when Paolo says he got them, else leave it out.
+- `--batch`: e.g. `Tips 08 Dec 10:15` (default is the run time).
+Show Paolo: new / already logged / problems / checks, the new rows as a short table (event, market, odds), and every PROBLEM and CHECK line.
 
 ## 3. Resolve problems (never guess)
-- **Unknown league:** if it's a new spelling of a league already in the word list → propose a `league alias`. If it's really new → ask Paolo the sport, then add a `league sport`. Also tennis: if the Country column is a tour not in the list, ask before adding a `tennis tour`.
-- The word list is the **Vocab tab** in the private book (`vocab.py`; `vocab.json` is gone). Add an entry, dry run first: `../.venv/Scripts/python vocab.py add "league alias" "<screenshot spelling>" "<sheet spelling>" --apply` (kinds: league sport, league alias, team alias, api team alias, tennis tour).
-- **CHECK "new team looks like existing":** ask Paolo if it's the same team; if yes, add a `team_aliases` entry (screenshot spelling → sheet spelling).
-- **Unrecognised selection:** don't map it by hand. Tell Paolo; a new market type needs a `parse.py` change with tests.
-- Show any word-list addition in the summary, then run the dry run again until clean.
+- **Unknown league:** a new spelling of a known league → propose a `league alias`; really new → ask Paolo the sport, then `league sport`. Tennis: a Country that is a tour not in the list → ask before adding a `tennis tour`.
+  Word list = **Vocab tab** in the private book: `../.venv/Scripts/python vocab.py add "league sport" "<league>" "<Sport>"` (dry run, then `--apply` after his yes).
+- **CHECK "new event looks like existing":** ask Paolo if it is the same match. Same → fix the TSV spelling to the existing one; different → he says so and it is applied as is.
+- Re-run the dry run until clean.
 
 ## 4. Apply (Write rule in CLAUDE.md)
 Clean dry run (no PROBLEM / CHECK, no vocab edit) → apply straight away; otherwise after Paolo answers step 3.
 ```
-PYTHONIOENCODING=utf-8 ../.venv/Scripts/python log_picks.py <tsv> --apply
+PYTHONIOENCODING=utf-8 ../.venv/Scripts/python picks2.py log <tsv> --received "..." --batch "..." --apply
 ```
 Report the IDs and sheet rows written.
 
-## 5. Then sync kickoffs
-Run `sync.py` (dry run) right after logging, and `--apply` straight away if clean (else show Paolo the CHECK / not-found lines first):
-```
-PYTHONIOENCODING=utf-8 ../.venv/Scripts/python sync.py
-```
-Picks more than a day ahead stay "No kickoff" until a later sync (free-plan window).
-
 ## Notes
-- Default target is the live sheet. `--staging` targets the staging copy; use it to try anything new.
-- Kickoffs for football/basketball come from `sync.py` (api-sports, yesterday..tomorrow only). Tennis kickoffs and results are Paolo's.
-- Sync also settles: for finished matches it writes Score (O) and Result (P) from the 90-minute score (basketball incl. OT). ASK lines (postponed/cancelled, corners, cards) and BY HAND lines (tennis, matches before the window) go to Paolo; enter his answers in Result (P) via a dry-run-first write.
-- **"sync" also settles the private book:** after `sync.py --apply`, run `book_sync.py` (dry run) — it settles his ticket legs from the tips' scores on each leg's own line, and computes system-bet returns — then `--apply` (same rule: clean → straight away).
-- When Paolo says "sync" on its own: run `sync.py` dry run, apply the clean results straight away, show him the CHECK / not-found lines. CHECK lines: ask him, then re-run with `--accept <IDs>`.
-- Duplicates are matched on Home + Away + Market + Period + Side + Line (accents and case ignored), not on kickoff.
+- Dedup = Event + Market, accents / case / spaces ignored (not kickoff). The same market at a different line is a new pick.
+- Kickoffs, scores and results on Picks 2.0 are filled in sessions with Paolo (Flashscore in the built-in browser) — not by the cloud clerk, which can't reach Flashscore. Status (column D) is a formula: never write it.
+- Never invent a kickoff, score or result.
