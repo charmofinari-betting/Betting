@@ -53,10 +53,18 @@ The cloud clerk can't reach Flashscore, so this runs in a desktop session with t
 PYTHONIOENCODING=utf-8 ../.venv/Scripts/python picks2.py todo --json data/_fs_picks2.json
 ```
 Lists each event needing a kickoff or a result and adds it to the lookup file `{event: [kickoff, status, score]}`.
-- Flashscore (built-in browser, read-only): `flashscore.com/` (today), `/yesterday/`, `/tomorrow/`, or the day arrows; basketball
-  `/basketball/`, tennis `/tennis/`. Collapsed leagues: click the league's "display matches" button. Each row is
-  `[id^="g_1_"]` with home/away participant, stage and `event__score` elements; a match page (`/match/<id>/`) shows
-  `.duelParticipant__startTime` ("dd.mm.yyyy hh:mm", PHT on this laptop), `.detailScore__wrapper` and the status.
+- Flashscore (built-in browser, read-only; show the Browser pane first or its timers crawl): day lists by URL
+  `/football/day-1/` … `/football/day+6/` (same for `/basketball/`, `/tennis/`); a list day = PHT day. Collapsed leagues: click
+  each `[data-testid="wcl-accordionButton"]` that says "display matches". Rows `[id^="g_1_"]` (football) / `g_3_` (basketball):
+  take names from the row's `a.eventRowLink` aria-label ("Home - Away"), not the participant divs (lazy, often blank).
+  Keep the collected rows in localStorage across page loads; match on team tokens, skip U19/W twins.
+- Exact kickoff/score: match page `/match/<id>/#/match-summary` (load in a hidden same-origin iframe, 4 at a time, wait for
+  `.detailScore__wrapper` + status before reading): `.duelParticipant__startTime` ("dd.mm.yyyy hh:mm" PHT), score, status.
+  Not in the lists: search `https://s.livesport.services/api/v2/search/?q=<team>&lang-id=1&type-ids=1,2,3,4&project-id=2&project-type-id=1`
+  → `/team/<url>/<id>/fixtures/` or `/results/` (shows moved matches).
+- Corners: `/match/football/<…>/summary/stats/?mid=<id>` "Corner kicks". Cards: summary timeline
+  `li.smv__participantRow` (home/away class) `svg[data-icon*="card"]` (yellow / red / yellow-red). Settle cards from these
+  only when the result is the same whether a red counts 1 or 2; otherwise ask Paolo.
 - Fill the lookup: kickoff `"dd.mm.yyyy hh:mm"`, status as Flashscore shows it upper-case (`FINISHED`, `POSTPONED`,
   `AFTER EXTRA TIME`, ...; `""` = not started), score `"h-a"`. Names differ (Atl. Madrid B = Atlético Madrileño): match
   by teams + league + date; two candidates or a doubtful name → ask Paolo, never pick one.
