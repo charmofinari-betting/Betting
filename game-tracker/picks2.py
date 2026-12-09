@@ -9,6 +9,7 @@ Usage:
       Received = when the screenshot was taken (inbox pull's "taken" time); column 7 overrides --received.
       Dedup = Event + Market (accents/case/spaces ignored). Ladders "UNDER (2.5, 3*)" -> one row per line.
       Any PROBLEM blocks --apply. CHECK = ask Paolo first (Write rule).
+  python picks2.py format   re-apply the date format to Received and Kickoff (log/fill/result do it themselves)
   python picks2.py todo [--json PATH]
       events that need a kickoff or a result (unique, soonest first). --json writes/extends a lookup file
       {event: ["", "", ""]} to fill from Flashscore.
@@ -250,6 +251,7 @@ def log(argv):
         ws.add_rows(end - ws.row_count + 200)
     ws.update(range_name=f"A{start}:C{end}", values=[r[:3] for r in new], value_input_option="RAW")
     ws.update(range_name=f"E{start}:N{end}", values=[r[4:] for r in new], value_input_option="RAW")
+    date_format(ws)
     print(f"written to {PICKS_TAB} rows {start}-{end}: {new[0][0]}..{new[-1][0]}")
 
 
@@ -418,6 +420,14 @@ def todo(argv):
 
 def write_cells(ws, writes):
     ws.batch_update([{"range": a1, "values": [[v]]} for a1, v in writes], value_input_option="RAW")
+    date_format(ws)
+
+
+def date_format(ws):
+    """Received (B) and Kickoff (C) as yyyy-mm-dd hh:mm on every row of the grid (values written RAW are serials)."""
+    ws.spreadsheet.batch_update({"requests": [{"repeatCell": {
+        "range": {"sheetId": ws.id, "startRowIndex": 1, "endRowIndex": ws.row_count, "startColumnIndex": 1, "endColumnIndex": 3},
+        "cell": {"userEnteredFormat": DT_FORMAT}, "fields": "userEnteredFormat.numberFormat"}}]})
 
 
 def fill(argv):
@@ -468,6 +478,9 @@ def main(argv):
         setup("--apply" in argv)
     elif argv[:1] == ["log"] and len(argv) > 1:
         log(argv[1:])
+    elif argv[:1] == ["format"]:
+        date_format(picks_sheet(True))
+        print("Received and Kickoff columns formatted as dates")
     elif argv[:1] == ["todo"]:
         todo(argv[1:])
     elif argv[:1] == ["fill"] and len(argv) > 1:
