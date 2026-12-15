@@ -122,5 +122,14 @@ class FillTest(unittest.TestCase):
         self.assertEqual([e for _, e, _, _ in ev], ["Old vs Game", "Sevilla vs Getafe"])
 
 
+class KeySign(unittest.TestCase):
+    def test_sign_of_the_line_matters(self):
+        self.assertNotEqual(picks2.key("A vs B", "AWAY 0.5"), picks2.key("A vs B", "AWAY -0.5"))
+        self.assertEqual(picks2.key("A vs B", "AWAY +0.5"), picks2.key("a vs b", "away 0.50"))
+        self.assertEqual(picks2.key("A vs B", "AWAY \u22120.5"), picks2.key("A vs B", "AWAY -0.5"))
+        self.assertEqual(picks2.key("A vs B", "HOME -0.0"), picks2.key("A vs B", "HOME 0"))
+        self.assertEqual(picks2.key("A vs B", "UNDER 3*"), picks2.key("A vs B", "UNDER 3.0"))
+
+
 if __name__ == "__main__":
     unittest.main()

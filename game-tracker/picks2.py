@@ -146,7 +146,10 @@ def setup(apply):
 
 
 def key(event, market):
-    return f"{log_picks.norm(event)}|{log_picks.norm(market)}"
+    """Same event + same market. The sign of a line counts (AWAY 0.5 is not AWAY -0.5), so the market can't go through norm()."""
+    m = re.sub(r"[\u2212\u2013]", "-", market.upper()).replace("*", "").replace(",", ".")
+    m = re.sub(r"[+-]?\d+(?:\.\d+)?", lambda x: f"{float(x.group()) + 0:g}", m)
+    return f"{log_picks.norm(event)}|{' '.join(m.split())}"
 
 
 def parse_time(s, what):
