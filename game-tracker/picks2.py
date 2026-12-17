@@ -355,6 +355,7 @@ def fill_plan(rows, lookup, overwrite=False):
                     lines.append(("SET", f"{rid} kickoff {kick} -> {k} (overwrite)  {event}"))
                 else:
                     lines.append(("CHECK", f"{rid} kickoff on sheet {kick} but lookup says {k}: {event}"))
+                    continue  # another date = maybe another match (replay of a voided one): no score, no result
         if st in ("", "SCHEDULED", "UPCOMING"):
             continue
         if st != "FINISHED":

@@ -102,6 +102,10 @@ class FillTest(unittest.TestCase):
         w, _ = picks2.fill_plan(self.ROWS, {"Lazio vs Roma": ["2026-12-08 20:00", "", ""]}, overwrite=True)
         self.assertEqual([a for a, _ in w], ["C4"])
 
+    def test_different_kickoff_gets_no_score_or_result(self):
+        w, lines = picks2.fill_plan(self.ROWS, {"Lazio vs Roma": ["2026-12-18 19:00", "FINISHED", "2-0"]})
+        self.assertEqual((w, [t for t, _ in lines]), ([], ["CHECK"]))
+
     def test_same_kickoff_unpadded_hour_is_no_change(self):
         w, lines = picks2.fill_plan(self.ROWS, {"Cup A vs Cup B": ["07.12.2026 09:00", "", ""]})
         self.assertEqual((w, lines), ([], []))
